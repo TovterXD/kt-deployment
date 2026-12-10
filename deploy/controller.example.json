@@ -1,0 +1,7 @@
+{
+  "agents": ["http://10.10.0.11:9101", "http://10.10.0.12:9101"],
+  "replicas": 2,
+  "max_replicas": 8,
+  "work_ms": 250,
+  "state_file": "/var/lib/kt-controller/state.json"
+}

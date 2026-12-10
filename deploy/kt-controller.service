@@ -1,0 +1,22 @@
+[Unit]
+Description=KT deployment controller
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=kt-deploy
+Group=kt-deploy
+WorkingDirectory=/opt/kt-deployment
+EnvironmentFile=/etc/kt-deployment/controller.env
+ExecStart=/usr/bin/python3 -m cluster.controller --config /etc/kt-deployment/controller.json
+StateDirectory=kt-controller
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

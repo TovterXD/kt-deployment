@@ -1,0 +1,22 @@
+[Unit]
+Description=KT deployment node agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=kt-deploy
+Group=kt-deploy
+WorkingDirectory=/opt/kt-deployment
+EnvironmentFile=/etc/kt-deployment/agent.env
+ExecStart=/usr/bin/python3 -m cluster.agent --name ${NODE_NAME} --bind ${NODE_BIND} --port 9101
+Restart=on-failure
+RestartSec=2
+KillMode=control-group
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
