@@ -50,7 +50,7 @@ class Controller:
         self.draining = set()
         self.cursor = 0
         self.high = 0
-        self.idle = 0
+        self.low = 0
         self.next_scale = 0.0
 
     def persist(self, manual, hosts):
@@ -98,7 +98,7 @@ class Controller:
                 count = integer(body.get("count"), "count", 1, self.maximum)
                 self.persist(count, self.hosts)
                 self.manual = self.target = count
-                self.high = self.idle = 0
+                self.high = self.low = 0
                 self.next_scale = time.monotonic() + 5
                 self.event("manual_target", desired=count)
                 return {"desired_replicas": count}
@@ -180,7 +180,7 @@ class Controller:
     def autoscale(self, ready):
         active = sum(self.inflight.values())
         self.high = self.high + 1 if ready and active >= ready * 2 else 0
-        self.idle = self.idle + 1 if active == 0 else 0
+        self.low = self.low + 1 if active < ready else 0
         now = time.monotonic()
         if now < self.next_scale or ready != self.target:
             return
@@ -191,10 +191,10 @@ class Controller:
                 self.event("autoscale_up", desired=self.target, in_flight=active)
                 self.high = 0
                 self.next_scale = now + 3
-        elif self.idle >= 6 and self.target > self.manual:
+        elif self.low >= 6 and self.target > self.manual:
             self.target -= 1
             self.event("autoscale_down", desired=self.target, in_flight=active)
-            self.idle = 0
+            self.low = 0
             self.next_scale = now + 3
 
     def action(self, url, rid, method, reason):

@@ -92,15 +92,17 @@ class ClusterTest(unittest.TestCase):
         self.update("/nodes", {"url": self.gamma})
         self.assert_distribution(self.step(4), {"alpha": 1, "gamma": 1})
 
-    def test_load_and_idle(self):
+    def test_scale_down_while_low_traffic_continues(self):
         self.step()
         first = next(iter(self.nodes[self.alpha]["replicas"]))
         self.controller.inflight[first] = 5
         self.assert_distribution(self.step(3), {"alpha": 2, "beta": 1})
-        self.controller.inflight.clear()
+        self.controller.inflight[first] = 1
         self.controller.next_scale = 0
         self.assert_distribution(self.step(8), {"alpha": 1, "beta": 1})
-        self.assertIn("autoscale_down", {event["event"] for event in self.controller.status()["events"]})
+        events = self.controller.status()["events"]
+        self.assertTrue(any(event["event"] == "autoscale_down" and event["in_flight"] == 1
+                            for event in events))
 
     def test_input_validation(self):
         for value in ("https://10.0.0.1:9101", "http://8.8.8.8:9101", "http://localhost:9101", "http://10.0.0.1:9101/work"):
