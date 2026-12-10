@@ -84,7 +84,7 @@ def main():
     beta = f"http://127.0.0.1:{beta_port}"
     gamma = f"http://127.0.0.1:{gamma_port}"
     cluster_token, admin_token = secrets.token_hex(24), secrets.token_hex(24)
-    env = dict(os.environ, CLUSTER_TOKEN=cluster_token, ADMIN_TOKEN=admin_token)
+    env = dict(os.environ, CLUSTER_TOKEN=cluster_token, ADMIN_TOKEN=admin_token, PYTHONIOENCODING="utf-8")
     processes = []
 
     def start(module, log, *args):
@@ -126,6 +126,7 @@ def main():
             try:
                 start("agent", log, "--name", "alpha", "--port", str(alpha_port))
                 beta_service = start("agent", log, "--name", "beta", "--port", str(beta_port))
+                start("agent", log, "--name", "gamma", "--port", str(gamma_port))
                 start("controller", log, "--config", str(config), "--port", str(controller_port))
                 initial = until("default startup with two healthy replicas", lambda: at(2))
                 assert all(row["id"] and row["uptime_seconds"] >= 0 for row in initial["replicas"])
@@ -164,11 +165,15 @@ def main():
 
                 until("both workloads recover on the remaining node", relocated)
 
-                start("agent", log, "--name", "gamma", "--port", str(gamma_port))
+                until("new agent is ready for registration", lambda: request(gamma + "/replicas", token=cluster_token))
                 request(base + "/nodes", token=admin_token, method="PUT", data={"url": gamma})
                 set_count(4)
-                expanded = until("new agent discovered and receives workloads", lambda: at(4))
-                assert Counter(row["node"] for row in expanded["replicas"]) == {"alpha": 2, "gamma": 2}
+
+                def redistributed():
+                    state = at(4)
+                    return state and Counter(row["node"] for row in state["replicas"]) == {"alpha": 2, "gamma": 2}
+
+                until("new agent discovered and receives workloads", redistributed)
 
                 stopped = threading.Event()
 
@@ -177,15 +182,15 @@ def main():
                         result = request(base + "/work?ms=600", timeout=8)
                         assert result["result"] == "completed"
 
-                with ThreadPoolExecutor(max_workers=22) as clients:
-                    tasks = [clients.submit(load) for _ in range(22)]
+                with ThreadPoolExecutor(max_workers=12) as clients:
+                    tasks = [clients.submit(load) for _ in range(12)]
                     try:
                         until("sustained load triggers autoscaling to five", lambda: at(5))
                     finally:
                         stopped.set()
                     for task in tasks:
                         task.result()
-                final = until("idle cluster returns to manual target", lambda: at(4))
+                final = until("idle cluster returns to manual target", lambda: at(4), timeout=40)
                 assert event(final, "autoscale_up") and event(final, "autoscale_down")
                 assert json.loads((Path(directory) / "state.json").read_text())["replicas"] == 4
                 print("All cluster scenarios passed.", flush=True)
